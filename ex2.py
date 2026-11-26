@@ -1,11 +1,59 @@
-import os 
-import numpy as np 
+import os
+from dataclasses import dataclass, replace
+from typing import Optional
+
+import numpy as np
+import matplotlib.pyplot as plt
 
 from LBM_BGK import LBM2D
 
+# Fixed for the whole exercise (lattice units)
+DT = 1
+DR = 1
+RHO_0 = 1.0
+P_0 = RHO_0 / 3  # ideal gas with cs^2 = 1/3
+
+
+@dataclass(frozen=True)
+class RunConfig:
+    L: int = 64
+    order: int = 2
+    t_target: float = 2.5
+    U_0: Optional[float] = 0.1
+    viscosity: Optional[float] = None
+    reynolds: float = 100
+
+    def __post_init__(self):
+        if self.U_0 is None and self.viscosity is None:
+            raise ValueError("RunConfig needs U_0 or viscosity.")
+
+        if self.U_0 is not None and self.viscosity is not None:
+            # Check that the provided U_0 and viscosity are consistent with the Reynolds number
+            expected_reynolds = self.U_0 * self.L / self.viscosity
+            if not np.isclose(expected_reynolds, self.reynolds):
+                raise ValueError(f"Provided U_0 and viscosity are inconsistent with Reynolds number: "
+                                 f"expected {expected_reynolds}, got {self.reynolds}")
+
+    @property
+    def u_0(self):
+        """Velocity scale, derived from viscosity if U_0 is not given."""
+        if self.U_0 is not None:
+            return self.U_0
+        return self.viscosity * self.reynolds / self.L
+
+    @property
+    def num_steps(self):
+        return int(self.t_target * self.L / self.u_0 / DT)
+
+
 class TaylorGreenVortex2D(LBM2D):
-    def __init__(self, dt, dr, L, rho_0, u_0, P_0, Reynolds):
-        viscosity = u_0 * L / Reynolds
+    def __init__(self, dt, dr, L, rho_0, P_0, Reynolds, u_0=None, viscosity=None):
+        if u_0 is None and viscosity is None:
+            raise ValueError("Either u_0 or viscosity must be provided.")
+        elif u_0 is None:
+            u_0 = viscosity * Reynolds / L
+        elif viscosity is None:
+            viscosity = u_0 * L / Reynolds
         super().__init__(dt, dr, L, viscosity)
         self.L_box = L
         self.rho_0 = rho_0
@@ -45,9 +93,7 @@ class TaylorGreenVortex2D(LBM2D):
 
 
 
-
-
-def plot_solution(sim, t_prime, save=False, file_name="end_state.png"):
+def plot_solution(sim, t_prime, save=False, file_name="end_state.png", show=False):
     import matplotlib.pyplot as plt
 
     lattice = sim.discretize_domain()
@@ -87,32 +133,22 @@ def plot_solution(sim, t_prime, save=False, file_name="end_state.png"):
         fig.savefig(file_name)
         print(f"Plot saved as {file_name} in {os.getcwd()}")
     else:
-        plt.show()
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)
 
-def main_taylor_green_vortex(order: int, t_target, L, save=False, file_name="end_state.png"):
-    dt = 1
-    dr = 1
-    rho_0 = 1
-    P_0 = rho_0/3
-    sim = TaylorGreenVortex2D(dt, dr, L, rho_0, U_0, P_0, Re)
-    t_real = t_target * L / U_0
-    num_steps = int(t_real / dt)
-    print(f"Simulating Taylor-Green vortex for {num_steps} steps (t'={t_target})")
-    sim.simulate(num_steps, order=order, every=1)
+def main_taylor_green_vortex(cfg: RunConfig, save=False, file_name="end_state.png", show=False):
+    sim = TaylorGreenVortex2D(DT, DR, cfg.L, RHO_0, P_0, cfg.reynolds,
+                              u_0=cfg.U_0, viscosity=cfg.viscosity)
+    print(f"Simulating Taylor-Green vortex for {cfg.num_steps} steps (t'={cfg.t_target}, L={cfg.L})")
+    sim.simulate(cfg.num_steps, order=cfg.order, every=1)
 
-
-    plot_solution(sim, t_target, save=save, file_name=file_name)
+    plot_solution(sim, cfg.t_target, save=save, file_name=file_name, show=show)
     return sim
 
-def animate_taylor_green_vortex(order: int, t_target, interval=50, frame_step=20, save=False, file_name="taylor_green_vortex.gif"):
-    import matplotlib.pyplot as plt
+def animate_taylor_green_vortex(sim, interval=50, frame_step=20, save=False, file_name="taylor_green_vortex.gif"):
     from matplotlib.animation import FuncAnimation
-
-    t_real = t_target * L[0] / U_0
-    num_steps = int(t_real / dt)
-
-    sim = TaylorGreenVortex2D(dt, dr, L[0], rho_0, U_0, P_0, Re)
-    sim.simulate(num_steps, order=order, every=1)
 
     lattice = sim.discretize_domain()
     u_exact, P_exact = sim.exact_solution(lattice, 0)
@@ -137,7 +173,7 @@ def animate_taylor_green_vortex(order: int, t_target, interval=50, frame_step=20
 
     def update(frame):
         nonlocal sp  # sp is reassigned below, so it must refer to the outer variable
-        t_prime = sim.history["step"][frame] * dt * U_0 / sim.L_box
+        t_prime = sim.history["step"][frame] * sim.dt * sim.u_0 / sim.L_box
         rho_sim = sim.history["rho"][frame]
         _, u_sim, P_sim = sim.non_dimensionalize(rho_sim, sim.history["u"][frame], rho_sim / 3)
 
@@ -230,15 +266,40 @@ def compute_error(sim, t_prime):
 if __name__ == "__main__":
     
     Lengths = np.array([64, 96, 128])
-    U_0 = 0.1
-    Re = 100 
-    order = 2 
-    t_target = 2.5
+    cfg = RunConfig()
     animate = False
+    plot_show = False 
 
-    for L in Lengths:
-        sim = main_taylor_green_vortex(order, t_target, L, save=False, file_name="end_state.png")
-        v = U_0 * L / Re
+    errors = np.zeros((2, len(Lengths), 2)) # for velocity and viscosity contrained sim 
+
+    for i, L in enumerate(Lengths):
+        cfg_L = replace(cfg, L=int(L))
+        sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state.png", show=plot_show)
+        errors[0][i] = compute_error(sim, cfg_L.t_target)
         if L == 64 and animate:
             animate_particles(sim, save=True, file_name="particles.gif")
-            animate_taylor_green_vortex(order, t_target, save=True, file_name="taylor_green_vortex.gif")
+            animate_taylor_green_vortex(sim, save=True, file_name="taylor_green_vortex.gif")
+
+    x = np.log(sim.dr/Lengths)
+    y = np.log(errors[0, :, 0])
+
+    # Set viscosity constant and let U_0 vary 
+    for i, L in enumerate(Lengths):
+        viscosity = 0.064
+        cfg_L = replace(cfg, L=int(L), viscosity=viscosity, U_0=None)
+        sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state_v.png", show=plot_show)
+        errors[1][i] = compute_error(sim, cfg_L.t_target)
+        if L == 64 and animate:
+            animate_particles(sim, save=True, file_name="particles_v.gif")
+            animate_taylor_green_vortex(sim, save=True, file_name="taylor_green_vortex_v.gif")
+
+    y_v = np.log(errors[1,:, 0])
+    plt.figure()
+    plt.plot(x, y, "o-")
+    plt.plot(x, y_v, "x-")
+    plt.xlabel("log(dr/L)")
+    plt.ylabel("log(error)")
+    plt.title("Convergence of LBM for Taylor-Green Vortex")
+    plt.savefig("convergence_TG.png")
+    plt.show()
+
