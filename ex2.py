@@ -54,6 +54,7 @@ class TaylorGreenVortex2D(LBM2D):
             u_0 = viscosity * Reynolds / L
         elif viscosity is None:
             viscosity = u_0 * L / Reynolds
+            print(f"Derived viscosity from U_0 and Reynolds: {viscosity}")
         super().__init__(dt, dr, L, viscosity)
         self.L_box = L
         self.rho_0 = rho_0
@@ -90,6 +91,27 @@ class TaylorGreenVortex2D(LBM2D):
         u = u_init_nd * np.exp(-8 * np.pi**2 * t_prime / self.Reynolds)
         P = P0_nd + (P_init_nd - P0_nd) * np.exp(-16 * np.pi**2 * t_prime / self.Reynolds)
         return u, P
+
+    # --- Plot hooks used by LBM2D.animate_flow_fields / animate_particles ---
+    def plot_fields(self, frame):
+        rho = self.history["rho"][frame]
+        _, u_nd, P_nd = self.non_dimensionalize(rho, self.history["u"][frame], rho / 3)
+        return P_nd, u_nd
+
+    def time_label(self, frame):
+        t_prime = self.history["step"][frame] * self.dt * self.u_0 / self.L_box
+        return f"t'={t_prime:.2f}"
+
+    def particle_colors(self, p):
+        # Colour by starting vortex cell; cell boundaries at L/4 and 3L/4 (zero normal velocity there)
+        cell_x = (((p[:, 0] - self.L_box / 4) % self.L_box) // (self.L_box / 2)).astype(int)
+        cell_y = (((p[:, 1] - self.L_box / 4) % self.L_box) // (self.L_box / 2)).astype(int)
+        return plt.cm.tab10(2 * cell_x + cell_y)
+
+    def decorate_particle_axes(self, ax):
+        for line in (self.L_box / 4, 3 * self.L_box / 4):  # separatrices between the vortex cells
+            ax.axvline(line, color="grey", ls="--", lw=0.8)
+            ax.axhline(line, color="grey", ls="--", lw=0.8)
 
 
 
@@ -147,109 +169,6 @@ def main_taylor_green_vortex(cfg: RunConfig, save=False, file_name="end_state.pn
     plot_solution(sim, cfg.t_target, save=save, file_name=file_name, show=show)
     return sim
 
-def animate_taylor_green_vortex(sim, interval=50, frame_step=20, save=False, file_name="taylor_green_vortex.gif"):
-    from matplotlib.animation import FuncAnimation
-
-    lattice = sim.discretize_domain()
-    u_exact, P_exact = sim.exact_solution(lattice, 0)
-
-    fig, axs = plt.subplots(1, 2, figsize=(10, 5))
-    im_P = axs[0].imshow(P_exact.T, origin="lower", cmap="viridis")
-    axs[0].set_title("Pressure P'")
-    fig.colorbar(im_P, ax=axs[0])
-
-    # Fixed colour scale: the colorbar is created once, so every frame must use the same norm
-    u_norm = plt.Normalize(0, np.linalg.norm(u_exact, axis=-1).max())
-    sp = axs[1].streamplot(np.arange(u_exact.shape[0]), np.arange(u_exact.shape[1]),
-                           u_exact[..., 0].T, u_exact[..., 1].T,
-                           color=np.linalg.norm(u_exact, axis=-1).T,
-                           cmap="viridis", norm=u_norm, density=1.5)
-    axs[1].set_title("Velocity |u'|")
-    fig.colorbar(sp.lines, ax=axs[1])
-
-    for ax in axs.flat:
-        ax.set_aspect("equal")
-        ax.set(xlabel="x", ylabel="y")
-
-    def update(frame):
-        nonlocal sp  # sp is reassigned below, so it must refer to the outer variable
-        t_prime = sim.history["step"][frame] * sim.dt * sim.u_0 / sim.L_box
-        rho_sim = sim.history["rho"][frame]
-        _, u_sim, P_sim = sim.non_dimensionalize(rho_sim, sim.history["u"][frame], rho_sim / 3)
-
-        im_P.set_data(P_sim.T)
-        # Remove the previous streamlines and their arrowheads (arrows are separate patches)
-        sp.lines.remove()
-        for patch in list(axs[1].patches):
-            patch.remove()
-        sp = axs[1].streamplot(np.arange(u_sim.shape[0]), np.arange(u_sim.shape[1]),
-                               u_sim[..., 0].T, u_sim[..., 1].T,
-                               color=np.linalg.norm(u_sim, axis=-1).T,
-                               cmap="viridis", norm=u_norm, density=1.5)
-        axs[0].set_title(f"Pressure P', t'={t_prime:.2f}")
-        axs[1].set_title(f"Velocity |u'|, t'={t_prime:.2f}")
-        return im_P, sp.lines
-
-    ani = FuncAnimation(fig, update, frames=range(0, len(sim.history["step"]), frame_step),
-                        interval=interval, blit=False)
-    if save:
-        ani.save(file_name, writer="pillow", fps=1000 // interval)
-        print(f"Animation saved as {file_name} in {os.getcwd()}")
-
-def interpolate_periodic(u, p, dr):
-    '''Bilinear interpolation of a node field u (Nx, Ny, 2) at positions p (N, 2), periodic in both directions.'''
-    Nx, Ny = u.shape[:2]
-    s = p / dr                                   # position in grid-index units
-    i0 = np.floor(s[:, 0]).astype(int)
-    j0 = np.floor(s[:, 1]).astype(int)
-    fx = (s[:, 0] - i0)[:, None]                 # fractional distance to the next node
-    fy = (s[:, 1] - j0)[:, None]
-    i0, j0 = i0 % Nx, j0 % Ny
-    i1, j1 = (i0 + 1) % Nx, (j0 + 1) % Ny
-    return ((1 - fx) * (1 - fy) * u[i0, j0] + fx * (1 - fy) * u[i1, j0]
-            + (1 - fx) * fy * u[i0, j1] + fx * fy * u[i1, j1])
-
-def animate_particles(sim, n_particles=2000, frame_step=5, interval=30, save=False, file_name="particles.gif", seed=0):
-    import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation
-
-    L_box = sim.L_box
-    rng = np.random.default_rng(seed)
-    p = rng.uniform(0, L_box, size=(n_particles, 2))
-
-    # Colour by starting vortex cell; cell boundaries at L/4 and 3L/4 (zero normal velocity there)
-    cell_x = (((p[:, 0] - L_box / 4) % L_box) // (L_box / 2)).astype(int)
-    cell_y = (((p[:, 1] - L_box / 4) % L_box) // (L_box / 2)).astype(int)
-    colors = plt.cm.tab10(2 * cell_x + cell_y)
-
-    # Advect with the stored LBM velocity (explicit Euler, one LBM step per update)
-    positions = [p.copy()]
-    for k in range(len(sim.history["step"]) - 1):
-        p = (p + interpolate_periodic(sim.history["u"][k], p, sim.dr) * sim.dt) % L_box
-        if (k + 1) % frame_step == 0:
-            positions.append(p.copy())
-
-    fig, ax = plt.subplots(figsize=(6, 6))
-    scat = ax.scatter(positions[0][:, 0], positions[0][:, 1], c=colors, s=4)
-    for line in (L_box / 4, 3 * L_box / 4):      # separatrices between the vortex cells
-        ax.axvline(line, color="grey", ls="--", lw=0.8)
-        ax.axhline(line, color="grey", ls="--", lw=0.8)
-    ax.set(xlim=(0, L_box), ylim=(0, L_box), xlabel="x", ylabel="y")
-    ax.set_aspect("equal")
-
-    def update(frame):
-        scat.set_offsets(positions[frame])
-        t_prime = frame * frame_step * sim.dt * sim.u_0 / L_box
-        ax.set_title(f"Particles in Taylor-Green vortex, t'={t_prime:.2f}")
-        return (scat,)
-
-    ani = FuncAnimation(fig, update, frames=len(positions), interval=interval, blit=False)
-    if save:
-        ani.save(file_name, writer="pillow", fps=1000 // interval)
-        print(f"Animation saved as {file_name} in {os.getcwd()}")
-    else:
-        plt.show()
-    return ani
 
 
 def compute_error(sim, t_prime):
@@ -265,41 +184,67 @@ def compute_error(sim, t_prime):
 
 if __name__ == "__main__":
     
-    Lengths = np.array([64, 96, 128])
+    Lengths = np.array([32, 64, 80, 96, 100, 128])
+    U = np.array([0.3, 0.1, 0.01])
     cfg = RunConfig()
     animate = False
     plot_show = False 
 
-    errors = np.zeros((2, len(Lengths), 2)) # for velocity and viscosity contrained sim 
+    errors = np.zeros((len(U)+1, len(Lengths), 2)) # for velocity and viscosity contrained sim 
 
-    for i, L in enumerate(Lengths):
-        cfg_L = replace(cfg, L=int(L))
-        sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state.png", show=plot_show)
-        errors[0][i] = compute_error(sim, cfg_L.t_target)
-        if L == 64 and animate:
-            animate_particles(sim, save=True, file_name="particles.gif")
-            animate_taylor_green_vortex(sim, save=True, file_name="taylor_green_vortex.gif")
+    for j, u in enumerate(U):
+        for i, L in enumerate(Lengths):
+            cfg_L = replace(cfg, L=int(L), U_0=u)
+            sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state.png", show=plot_show)
+            errors[j][i] = compute_error(sim, cfg_L.t_target)
+            if L == 64 and animate:
+                sim.animate_particles(save=True, file_name="particles.gif")
+                sim.animate_flow_fields(save=True, file_name="taylor_green_vortex.gif")
 
     x = np.log(sim.dr/Lengths)
-    y = np.log(errors[0, :, 0])
+    y = np.log(errors[:-1, :, 0])
 
     # Set viscosity constant and let U_0 vary 
     for i, L in enumerate(Lengths):
         viscosity = 0.064
         cfg_L = replace(cfg, L=int(L), viscosity=viscosity, U_0=None)
         sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state_v.png", show=plot_show)
-        errors[1][i] = compute_error(sim, cfg_L.t_target)
+        errors[-1][i] = compute_error(sim, cfg_L.t_target)
         if L == 64 and animate:
-            animate_particles(sim, save=True, file_name="particles_v.gif")
-            animate_taylor_green_vortex(sim, save=True, file_name="taylor_green_vortex_v.gif")
+            sim.animate_particles(save=True, file_name="particles_v.gif")
+            sim.animate_flow_fields(save=True, file_name="taylor_green_vortex_v.gif")
 
-    y_v = np.log(errors[1,:, 0])
+    y_v = np.log(errors[-1,:, 0])
+
+    slope_y_v = np.polyfit(x, y_v, 1)[0]
+
     plt.figure()
-    plt.plot(x, y, "o-")
-    plt.plot(x, y_v, "x-")
+    for i, u in enumerate(U):
+        plt.plot(x, y[i], "o-", label=f"U_0 = {U[i]} constant")
+    plt.plot(x, y_v, "x-", label=f"Viscosity constant (slope: {slope_y_v:.2f})")
     plt.xlabel("log(dr/L)")
     plt.ylabel("log(error)")
     plt.title("Convergence of LBM for Taylor-Green Vortex")
+    plt.legend()
     plt.savefig("convergence_TG.png")
     plt.show()
+
+
+
+# For increasing viscosity:
+# Ma stays constant so error due to the compressibility stays consstant
+# with increasing L disretization error should decrease 
+# relaxation term decrease 
+
+# For constant viscosity: 
+# velocity drops as L increase so compressibility error term decreases and disretization error decreases as well.
+
+
+'''
+Relaxation constant can be intepreted as the mean free path: how far the population will travel bfore it relaxes to equilibrium. 
+Therefore simulating flows with high beta (or low viscosity) willl create rarefied condtions (high Knudsen number) and the LBM will not be valid anymore. 
+IT IS NOT CLEAR FOR ME WHY LBM IS VALID ONLY FOR LOW KNUDSEN NUMBER.
+Relaxation is how BKG model approximates the collision term in the Boltzmann equation.
+''' 
+
 
