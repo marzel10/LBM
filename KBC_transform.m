@@ -19,9 +19,9 @@ syms rho ux uy real;
 % DEFINE EQUILIBRIUM DISTRIBUTION FUNCTION (HERE SECOND-ORDER POLYNOMIAL IS
 % ASSUMED)
 feq = rho * weights .* ( 1 + 3*(cxs*ux+cys*uy) + 9*(cxs*ux+cys*uy).^2/2 - 3*(ux.^2+uy.^2)/2 );
-% GET MOMENTS TRANSFORM MATRIX
-M(1,:) = 1 + 0*cxs;
-M(2,:) = cxs;
+% GET MOMENTS TRANSFORM MATRIX (has shape NLxNL meaning for every of NL moments we have NL populations)
+M(1,:) = 1 + 0*cxs; % coeficient for the 1st moment for every population
+M(2,:) = cxs; % second moment
 M(3,:) = cys;
 M(4,:) = cxs.*cys;
 M(5,:) = cxs.^2;
@@ -32,17 +32,17 @@ M(9,:) = cxs.^2.*cys.^2;
 % GET INVERSE OF MOMENTS TRANSFORM MATRIX
 Minv = inv(M);
 % GET EQUILIBRIUM MOMENTS
-for i=1:NL
-    Meq(i) = simplify(sum( M(i,:).*feq));
+for i=1:NL % for every moment
+    Meq(i) = simplify(sum( M(i,:).*feq)); % pointwise multiply by their corresponding coefficients and sum over all populations
 end
 Meq
 % SET K- S- AND H- EQUILIBRIUM MOMENTS 
 Keq = Meq;
-Keq(4) = 0;Keq(5) = 0;Keq(6) = 0;Keq(7) = 0; Keq(8) = 0;Keq(9) = 0;
+Keq(4) = 0;Keq(5) = 0;Keq(6) = 0;Keq(7) = 0; Keq(8) = 0;Keq(9) = 0; % k equilibrium moments are only the first three moments (density and momentum)
 Seq = Meq;
-Seq(1) = 0;Seq(2) = 0;Seq(3) = 0;Seq(7) = 0; Seq(8) = 0;Seq(9) = 0;
+Seq(1) = 0;Seq(2) = 0;Seq(3) = 0;Seq(7) = 0; Seq(8) = 0;Seq(9) = 0; % s equilibrium moments are only the 4th, 5th and 6th moments (stress tensor)
 Heq = Meq;
-Heq(1) = 0;Heq(2) = 0;Heq(3) = 0;Heq(4) = 0; Heq(5) = 0;Heq(6) = 0;
+Heq(1) = 0;Heq(2) = 0;Heq(3) = 0;Heq(4) = 0; Heq(5) = 0;Heq(6) = 0; % h equilibrium moments are only the 7th, 8th and 9th moments (higher-order moments)
 % SET K- S- AND H- MOMENTS 
 syms M0 Mx My Mxy Mxx Myy Mxxy Mxyy Mxxyy real;
 K = [M0 Mx My 0 0 0 0 0 0];
