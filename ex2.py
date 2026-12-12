@@ -47,6 +47,9 @@ class RunConfig:
 
 
 class TaylorGreenVortex2D(LBM2D):
+    
+    periodic = True  # Set periodic boundary conditions (LBM_BGK default anyway)
+
     def __init__(self, dt, dr, L, rho_0, P_0, Reynolds, u_0=None, viscosity=None):
         if u_0 is None and viscosity is None:
             raise ValueError("Either u_0 or viscosity must be provided.")
@@ -61,7 +64,6 @@ class TaylorGreenVortex2D(LBM2D):
         self.u_0 = u_0
         self.P_0 = P_0
         self.Reynolds = Reynolds
-        self.periodic = True  # Set periodic boundary conditions (LBM_BGK default anyway)
 
 
     def initial_conditions(self, lattice):
