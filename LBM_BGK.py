@@ -22,6 +22,12 @@ class LBM_BGK(ABC):
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
+        # Skip incomplete base classes such as LBM1D / LBM2D (they still have abstract methods)
+        is_abstract = any(getattr(getattr(cls, name, None), "__isabstractmethod__", False)
+                          for name in ("discretize_domain", "initial_conditions", "equilibrium_population",
+                                       "streaming", "compute_macroscopic_variables"))
+        if is_abstract:
+            return
         if cls.boundary_conditions is LBM_BGK.boundary_conditions and not getattr(cls, "periodic", False):
             warnings.warn(
                 f"{cls.__name__} does not override boundary_conditions: "
@@ -43,7 +49,8 @@ class LBM_BGK(ABC):
             rho, u = self.compute_macroscopic_variables(f)
 
             if step % every == 0:
-                self.on_step(step, lattice, rho, u, f)
+                if self.on_step(step, lattice, rho, u, f):   # early stopping
+                    break
 
 
 
