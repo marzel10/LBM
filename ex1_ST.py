@@ -21,7 +21,7 @@ class ShockTube1D(LBM1D):
 
         return rho, u
 
-    def boundary_conditions(self, f):
+    def boundary_conditions(self, f, f_post):
         # Bounce-back boundary conditions
         f[0, 2] = f[0, 0]  # Left boundary
         f[-1, 0] = f[-1, 2]  # Right boundary
@@ -90,7 +90,7 @@ class ShockTube1D(LBM1D):
 # Defining the domain and constants 
 dr = 1 
 dt = 1
-viscosity = 0.06#1e-5 #0.06
+viscosity = 1e-5 #0.06
 rho_L = 1.5
 rho_R = 1.0
 
@@ -131,6 +131,29 @@ def plot_results(sim, save=False, file_name="end_state.png"):
         plt.show()
     return fig
 
+def plot_density(sim, save=False, file_name="density.png"):
+    import matplotlib.pyplot as plt
+
+    x = sim.discretize_domain()
+    t = sim.history["step"][-1]          # on_step runs after the step
+
+    rho, u = sim.history["rho"][-1], sim.history["u"][-1]
+    rho_ex, u_ex = sim.compute_exact_solution(x, t * sim.dt)
+
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.plot(x, rho, ".", ms=2, label="LBM")
+    ax.plot(x, rho_ex, "r-", lw=1, label="Exact")
+    ax.set(title="Density", xlabel="Position", ylabel="ρ")
+    ax.legend()
+
+    fig.tight_layout()
+
+    if save:
+        plt.savefig(file_name)
+        print(f"Plot saved as {file_name} in {os.getcwd()}")
+    else:
+        plt.show()
+    return fig
 
 def main_shock_tube(order: int, num_steps=600, save=False, file_name="end_state.png"):
     sim = ShockTube1D(dt, dr, rho_L, rho_R, L, viscosity)
@@ -139,6 +162,7 @@ def main_shock_tube(order: int, num_steps=600, save=False, file_name="end_state.
     v_sound = sim.find_speed_of_sound(num_steps)
     print(f"Speed of sound: {v_sound:.4f} (expected {sim.c_s:.4f} -> relative error {abs(v_sound-sim.c_s)/sim.c_s:.4f})")
 
+    plot_density(sim, save, file_name=file_name.replace(".png", "_density.png"))
     plot_results(sim, save, file_name=file_name)
    
     return sim
@@ -185,8 +209,9 @@ if __name__ == "__main__":
             file_name = f"shock_order{order}_viscous.gif"
         else:
             file_name = f"shock_order{order}_inviscid.gif"
-        sim = main_shock_tube(order, num_steps=600)
-        animate_shock_tube(sim, interval=10, save=True, file_name=file_name)
+        sim = main_shock_tube(order, num_steps=400, save = True)
+        plot_density(sim, save=True, file_name=file_name.replace(".gif", "_density.png"))
+        #animate_shock_tube(sim, interval=10, save=True, file_name=file_name)
 
 
 
