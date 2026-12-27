@@ -12,7 +12,7 @@ class PeriodicShearFlow(LBM2D):
     periodic = True  # Set periodic boundary conditions (LBM_BGK default anyway)
 
     def __init__(self, dt, dr, L, viscosity, U_0, P_0):
-        super().__init__(dt, dr, L, viscosity)
+        super().__init__(dt, dr, L, L, viscosity)
         self.thickness = 80 
         self.amplitude = 0.05
         self.U_0 = U_0
@@ -65,10 +65,18 @@ class PeriodicShearFlow(LBM2D):
         for y0 in (self.L / 4, 3 * self.L / 4):   # initial positions of the shear layers
             ax.axhline(y0, color="grey", ls="--", lw=0.8)
 
+def vorticity(u, dr=1.0):
+    '''Vorticity w = d(u_y)/dx - d(u_x)/dy of u (Nx, Ny, 2); central differences, periodic in x and y.'''
+    ux, uy = u[..., 0], u[..., 1]
+    duy_dx = (np.roll(uy, -1, axis=0) - np.roll(uy, 1, axis=0)) / (2 * dr)
+    dux_dy = (np.roll(ux, -1, axis=1) - np.roll(ux, 1, axis=1)) / (2 * dr)
+    return duy_dx - dux_dy
+
+
 def plot_solution(sim, save=False, file_name="solution.png"):
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(1, 2, figsize=(12, 5))
+    fig, ax = plt.subplots(1, 3, figsize=(18, 5))
     # Plot density
     im0 = ax[0].imshow(sim.history["rho"][-1].T, origin='lower', extent=[0, sim.L, 0, sim.L], cmap='viridis')
     plt.colorbar(im0, ax=ax[0])
@@ -83,6 +91,15 @@ def plot_solution(sim, save=False, file_name="solution.png"):
     ax[1].set_title('Velocity Magnitude Field')
     ax[1].set_xlabel('x')
     ax[1].set_ylabel('y')
+
+    # Plot vorticity (symmetric colour scale: red = counter-clockwise, blue = clockwise)
+    w = vorticity(sim.history["u"][-1], sim.dr)
+    w_max = np.abs(w).max()
+    im2 = ax[2].imshow(w.T, origin='lower', extent=[0, sim.L, 0, sim.L], cmap='RdBu_r', vmin=-w_max, vmax=w_max)
+    plt.colorbar(im2, ax=ax[2])
+    ax[2].set_title(f"Vorticity, t' = {sim.history['step'][-1] * sim.dt * sim.U_0 / sim.L:.2f}")
+    ax[2].set_xlabel('x')
+    ax[2].set_ylabel('y')
 
     # Plot kinetic energy
     fig_KE, ax_KE = plt.subplots(1, 1, figsize=(6, 4))
@@ -112,42 +129,142 @@ def run_case(args):
         sim.simulate(num_steps=num_steps, order=2, every=10)
     return i, j, sim.kinetic_energy_history[-1], sim.kinetic_energy_history[0]
 
+def fit_boundary(viscosity, U_0, stable):
+    # Boundary points: in each U_0 column, the midpoint between the highest unstable
+    # viscosity and the stable one above it.
+    order = np.argsort(viscosity)                  # row indices sorted by increasing viscosity (instabilities expected first at low viscosity)
+    nu_sorted = viscosity[order]
+    U_pts, nu_pts = [], []
+    for i in range(len(U_0)):
+        unstable_idx = np.where(~stable[order, i])[0]
+        if len(unstable_idx) == 0 or unstable_idx[-1] == len(order) - 1:
+            continue                               # boundary outside the viscosity range in this column
+        k = unstable_idx[-1] # index with the higest unstable viscosity
+        U_pts.append(U_0[i]) # append velocity for which instability was found
+        nu_pts.append(0.5 * (nu_sorted[k] + nu_sorted[k + 1]))
+    U_pts, nu_pts = np.array(U_pts), np.array(nu_pts)
+
+    # Physical -> imshow cell coordinates (linear interpolation in U_0 and in nu between rows)
+    to_x = lambda U: np.interp(U, U_0, np.arange(len(U_0)))
+    to_y = lambda nu: np.interp(nu, nu_sorted, order)
+
+    if len(U_pts) >= 2:   # need at least 2 points for a line
+        coeffs = np.polyfit(U_pts, nu_pts, 1)      # nu_c = a U + b
+        a2, b2 = coeffs
+        print(f"Stability boundary fit: nu_c = {a2:.4g} U + {b2:.4g}")
+
+        U_fine = np.linspace(U_0.min(), U_0.max(), 200)
+        nu_fit = np.polyval(coeffs, U_fine)
+    else:
+        return None
+    c2 = 0.0  # not used, but returned for consistency with the quadratic fit
+    return U_pts, nu_pts, U_fine, nu_fit, a2, b2, c2, to_x, to_y
+
+def set_tiks(ax, U_0, viscosity, step=3):
+    ax.set_xticks(range(0, len(U_0), step), [f"{u:.3f}" for u in U_0[::step]], rotation=45, fontsize=13)
+    ax.set_yticks(range(0, len(viscosity), step), [f"{nu:.1e}" for nu in viscosity[::step]], fontsize=13)
+    ax.set_xlabel('U_0', fontsize=15)
+    ax.set_ylabel('Viscosity', fontsize=15)
+
+    # Secondary axes: same cell positions, labelled with Mach number (top) and beta (right)
+    mach = U_0 / ((DR/DT) * np.sqrt(1/3))          # Ma = U_0 / c_s
+    beta = 1 / (6 * viscosity / DT + 1)              # inverse of nu = dt/3 * (1/(2 beta) - 1/2)
+    top = ax.secondary_xaxis('top')
+    top.set_xticks(range(0, len(U_0), step), [f"{m:.2f}" for m in mach[::step]], rotation=45, fontsize=13)
+    top.set_xlabel('Mach number', fontsize=15)
+    right = ax.secondary_yaxis('right')
+    right.set_yticks(range(0, len(viscosity), step), [f"{b:.4f}" for b in beta[::step]], fontsize=13)
+    right.set_ylabel('beta', fontsize=15)
+
+def plot_stability(viscosity, U_0, stable, file_name):
+
+    plt.figure(figsize=(10, 8))
+    plt.imshow(stable, origin='lower', aspect='auto', cmap='RdYlGn', vmin=0, vmax=1)
+    plt.title('Stable (green) / unstable (red)', fontsize=15)
+    set_tiks(plt.gca(), U_0, viscosity, step=5)
+
+    outputs = fit_boundary(viscosity, U_0, stable)
+    if outputs is None:
+        print("Not enough boundary points to fit a line.")
+        plt.savefig(file_name, bbox_inches="tight")
+        print(f"Stability map saved as {file_name} in {os.getcwd()}")
+        return
+
+    U_pts, nu_pts, U_fine, nu_fit, a2, b2, c2, to_x, to_y = outputs
+
+    plt.plot(to_x(U_pts), to_y(nu_pts), 'kx', label='Boundary points')
+    plt.plot(to_x(U_fine), to_y(nu_fit), 'k--', label=f'Linear fit: nu_c = {a2:.4g} U + {b2:.4g}')
+    plt.legend(loc='lower right')   # after the labelled lines exist, otherwise the legend is empty
+
+    plt.savefig(file_name, bbox_inches="tight")
+    print(f"Stability map saved as {file_name} in {os.getcwd()}")
+
+def plot_vorticity(sim, save=False, file_name="vorticity.png"):
+    import matplotlib.pyplot as plt
+
+    w = vorticity(sim.history["u"][-1], sim.dr)
+    w_max = np.abs(w).max()
+
+    plt.figure(figsize=(6, 5))
+    im = plt.imshow(w.T, origin='lower', extent=[0, sim.L, 0, sim.L], cmap='RdBu_r', vmin=-w_max, vmax=w_max)
+    plt.colorbar(im, label='Vorticity')
+    plt.title(f"Vorticity at t' = {sim.history['step'][-1] * sim.dt * sim.U_0 / sim.L:.2f}")
+    plt.xlabel('x')
+    plt.ylabel('y')
+
+    if save:
+        plt.savefig(file_name, dpi=150, bbox_inches='tight')
+        print(f"Vorticity plot saved as {file_name} in {os.getcwd()}")
+        plt.close()
+    else:
+        plt.show()
 
 if __name__ == "__main__":
     visualize = False
     L = 96
-    # desired_betas = np.linspace(0.95, 0.999, 20)
-    # viscosity = DT/3 * (1/(2*np.array(desired_betas)) - 0.5)
-    viscosity = np.geomspace(0.0001,0.0011, 10)
+    KBC = False
 
-    desired_mach = np.linspace(0.1, 0.3, 10)
-    U_0 = np.array(desired_mach) * (DR/DT) * np.sqrt(1/3)
-    #print(f"U_0 values for desired Mach numbers {desired_mach}: {U_0}")
-    KBC = True
     if KBC:
         from PeriodicShearFlowKBC import PeriodicShearFlowKBC
         solve_class =  PeriodicShearFlowKBC
         postfix = "_KBC"
+        viscosity = np.geomspace(0.000001,0.000011, 10)
+        desired_mach = np.linspace(0.1, 0.3, 10)
     else:
         solve_class = PeriodicShearFlow
         postfix = ""
-
+        viscosity = np.geomspace(0.0003,0.003, 50)
+        desired_mach = np.linspace(0.1, 0.3, 50)
+    U_0 = np.array(desired_mach) * (DR/DT) * np.sqrt(1/3)
 
     if visualize:
-        sim = solve_class(DT, DR, L, viscosity[1], U_0[1], RHO_0/3)
+        # Convergence study at fixed Reynolds and Mach number:
+        # U (lattice units) stays the same, so Ma = U / c_s is fixed; nu is scaled with L to keep Re = U L / nu.
+        v_ref = 0.001            # viscosity at the reference resolution
+        Ma = 0.1
+        U = Ma * (DR/DT) * np.sqrt(1/3)  # fixed -> Ma ~ 0.1
 
-        t = TPRIME * L/U_0[1]
-        num_steps = int(t/DT)
-        sim.simulate(num_steps=num_steps, order=2, every=1)
-        print(f"Simulated {num_steps} steps, kinetic energy: {sim.kinetic_energy_history[-1]}")
+        Re = U * L / v_ref       # L = 96 here (reference resolution)
+        L_refine = [30, 60, 70, 80, 96, 160]
 
-        plot_solution(sim, save=False, file_name=f"shear_flow{postfix}.png")
-        sim.animate_particles(save=True, file_name=f"shear_flow_particles{postfix}.gif")
+        for L in L_refine:
+            v = U * L / Re       # nu grows with L, Re stays fixed
+            sim = solve_class(DT, DR, L, v, U, RHO_0/3)
+            t = TPRIME * L/U
+            num_steps = int(t/DT)
+            sim.simulate(num_steps=num_steps, order=2, every=1)
+            print(f"L={L}, nu={v:.2e}, Re={U * L / v:.0f}, Ma={U / np.sqrt(1/3):.2f}: simulated {num_steps} steps, "
+                  f"kinetic energy: {sim.kinetic_energy_history[-1]/sim.kinetic_energy_history[0]:.4f} times initial KE")
+            plot_vorticity(sim, save=True, file_name=f"ex3_vorticity_{L}.pdf")
+
+        if len(L_refine) == 1:
+            plot_solution(sim, save=True, file_name=f"shear_flow_{L}{postfix}.png")
+            sim.animate_particles(save=True, file_name=f"shear_flow_particles_{L}{postfix}.gif")
     else: 
         from concurrent.futures import ProcessPoolExecutor, as_completed
         from tqdm import tqdm
 
-        if os.path.exists(f"shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy") and False:
+        if os.path.exists(f"shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy") :
             KE_history = np.load(f"shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy")
 
         else:
@@ -173,12 +290,12 @@ if __name__ == "__main__":
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(1, 2, figsize=(13, 5))
-        # One cell per run; viscosity is not evenly spaced (nu ~ 1/beta), so cells are placed
-        # by index and the ticks are labelled with the actual U_0 / viscosity values.
 
         ratio = KE_history[..., 0] / KE_history[..., 1]                      # final / initial KE
         log_ratio = np.where(np.isfinite(ratio), np.log10(ratio), np.nan)    # blown-up runs show blank
         stable = ratio < 1.05    # shape (len(viscosity), len(U_0)); 1 = stable, 0 = unstable   
+
+        plot_stability(viscosity, U_0, stable,f"ex3_stability{postfix}.pdf")
         
         im = ax[0].imshow(log_ratio, origin='lower', aspect='auto', cmap='viridis')
         fig.colorbar(im, ax=ax[0], label="log10(KE(t'=5) / KE(0))", pad=0.18)   # room for the beta axis
@@ -187,61 +304,19 @@ if __name__ == "__main__":
         ax[1].imshow(stable, origin='lower', aspect='auto', cmap='RdYlGn', vmin=0, vmax=1)
         ax[1].set_title('Stable (green) / unstable (red)')
 
-        # Stability boundary: contour where KE ratio = 1.05, interpolated between cells.
-        # Blown-up runs (NaN/inf) are set to a large value so the contour does not break there.
-        boundary_field = np.nan_to_num(log_ratio, nan=10.0, posinf=10.0)
-        for a in ax:
-            if boundary_field.min() < np.log10(1.05) < boundary_field.max():   # boundary inside the range
-                a.contour(boundary_field, levels=[np.log10(1.05)], colors='black', linewidths=2)
+        outputs = fit_boundary(viscosity, U_0, stable)
 
-        # Boundary points: in each U_0 column, the geometric midpoint between the highest unstable
-        # viscosity and the stable one above it (viscosity is log-spaced -> midpoint in log10).
-        order = np.argsort(viscosity)                  # row indices sorted by increasing viscosity
-        log_nu = np.log10(viscosity[order])
-        U_pts, log_nu_pts = [], []
-        for i in range(len(U_0)):
-            unstable_idx = np.where(~stable[order, i])[0]
-            if len(unstable_idx) == 0 or unstable_idx[-1] == len(order) - 1:
-                continue                               # boundary outside the viscosity range in this column
-            k = unstable_idx[-1]
-            U_pts.append(U_0[i])
-            log_nu_pts.append(0.5 * (log_nu[k] + log_nu[k + 1]))
-        U_pts, log_nu_pts = np.array(U_pts), np.array(log_nu_pts)
+        if outputs is not None:
+            U_pts, nu_pts, U_fine, nu_fit, a2, b2, c2, to_x, to_y = outputs
+            ax[0].plot(to_x(U_pts), to_y(nu_pts), 'kx', label='Boundary points')
+            ax[0].plot(to_x(U_fine), to_y(nu_fit), 'k--', label=f'Linear fit: nu_c = {a2:.4g} U + {b2:.4g}')
 
-        # Physical -> imshow cell coordinates (linear interpolation in U_0 and in log10(nu))
-        to_x = lambda U: np.interp(U, U_0, np.arange(len(U_0)))
-        to_y = lambda lnu: np.interp(lnu, log_nu, order)
+            ax[1].plot(to_x(U_pts), to_y(nu_pts), 'kx', label='Boundary points')
+            ax[1].plot(to_x(U_fine), to_y(nu_fit), 'k--', label=f'Linear fit: nu_c = {a2:.4g} U + {b2:.4g}')
+            ax[1].legend(loc='lower right', fontsize=8)   # same lines on both panels, so one legend is enough
 
-        if len(U_pts) >= 3:   # need at least 3 points for a parabola
-            coeffs = np.polyfit(U_pts, log_nu_pts, 2)  # log10(nu_c) = a U^2 + b U + c
-            a2, b2, c2 = coeffs
-            print(f"Stability boundary fit: log10(nu_c) = {a2:.4g} U^2 + {b2:.4g} U + {c2:.4g}")
-
-            U_fine = np.linspace(U_0.min(), U_0.max(), 200)
-            lnu_fit = np.polyval(coeffs, U_fine)
-            inside = (lnu_fit >= log_nu[0]) & (lnu_fit <= log_nu[-1])   # only draw inside the plotted range
-            for a in ax:
-                a.plot(to_x(U_pts), to_y(log_nu_pts), 'o', mfc='white', mec='black', ms=5)
-                a.plot(to_x(U_fine[inside]), to_y(lnu_fit[inside]), '--', color='magenta', lw=2,
-                       label='deg-2 fit of log10(nu_c)')
-            ax[1].legend(loc='lower right', fontsize=8)
-
-        step = 3   # label every 3rd cell so 20 ticks don't overlap
-        for a in ax:
-            a.set_xticks(range(0, len(U_0), step), [f"{u:.3f}" for u in U_0[::step]], rotation=45)
-            a.set_yticks(range(0, len(viscosity), step), [f"{nu:.1e}" for nu in viscosity[::step]])
-            a.set_xlabel('U_0')
-            a.set_ylabel('Viscosity')
-
-            # Secondary axes: same cell positions, labelled with Mach number (top) and beta (right)
-            mach = U_0 / ((DR/DT) * np.sqrt(1/3))          # Ma = U_0 / c_s
-            beta = 1 / (6 * viscosity / DT + 1)              # inverse of nu = dt/3 * (1/(2 beta) - 1/2)
-            top = a.secondary_xaxis('top')
-            top.set_xticks(range(0, len(U_0), step), [f"{m:.2f}" for m in mach[::step]], rotation=45)
-            top.set_xlabel('Mach number')
-            right = a.secondary_yaxis('right')
-            right.set_yticks(range(0, len(viscosity), step), [f"{b:.4f}" for b in beta[::step]])
-            right.set_ylabel('beta')
+        set_tiks(ax[0], U_0, viscosity)
+        set_tiks(ax[1], U_0, viscosity)
 
         fig.tight_layout()
         fig.savefig(f"shear_flow_stability_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.png", dpi=150, bbox_inches='tight')
