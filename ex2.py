@@ -117,7 +117,7 @@ class TaylorGreenVortex2D(LBM2D):
 
 
 
-def plot_solution(sim, t_prime, save=False, file_name="end_state.png", show=False):
+def plot_solution(sim, t_prime, save=False, file_name="end_state.pdf", show=False):
     import matplotlib.pyplot as plt
 
     lattice = sim.discretize_domain()
@@ -162,7 +162,7 @@ def plot_solution(sim, t_prime, save=False, file_name="end_state.png", show=Fals
         else:
             plt.close(fig)
 
-def main_taylor_green_vortex(cfg: RunConfig, save=False, file_name="end_state.png", show=False):
+def main_taylor_green_vortex(cfg: RunConfig, save=False, file_name="end_state.pdf", show=False):
     sim = TaylorGreenVortex2D(DT, DR, cfg.L, RHO_0, P_0, cfg.reynolds,
                               u_0=cfg.U_0, viscosity=cfg.viscosity)
     print(f"Simulating Taylor-Green vortex for {cfg.num_steps} steps (t'={cfg.t_target}, L={cfg.L})")
@@ -197,7 +197,7 @@ if __name__ == "__main__":
     for j, u in enumerate(U):
         for i, L in enumerate(Lengths):
             cfg_L = replace(cfg, L=int(L), U_0=u)
-            sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state.png", show=plot_show)
+            sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state.pdf", show=plot_show)
             errors[j][i] = compute_error(sim, cfg_L.t_target)
             if L == 64 and animate:
                 sim.animate_particles(save=True, file_name="particles.gif")
@@ -211,7 +211,7 @@ if __name__ == "__main__":
     for i, L in enumerate(Lengths):
         viscosity = 0.064
         cfg_L = replace(cfg, L=int(L), viscosity=viscosity, U_0=None)
-        sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state_v.png", show=plot_show)
+        sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state_v.pdf", show=plot_show)
         errors[-1][i] = compute_error(sim, cfg_L.t_target)
         if L == 64 and animate:
             sim.animate_particles(save=True, file_name="particles_v.gif")
@@ -232,7 +232,7 @@ if __name__ == "__main__":
     plt.ylabel("log(error)")
     plt.title("Convergence of LBM for Taylor-Green Vortex")
     plt.legend()
-    plt.savefig("convergence_TG.png")
+    plt.savefig("convergence_TG.pdf")
     plt.show()
 
 
