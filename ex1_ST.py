@@ -90,7 +90,7 @@ class ShockTube1D(LBM1D):
 # Defining the domain and constants 
 dr = 1 
 dt = 1
-viscosity = 1e-5 #0.06
+viscosity = 0.06 # 1e-5
 rho_L = 1.5
 rho_R = 1.0
 
@@ -209,30 +209,13 @@ if __name__ == "__main__":
 
     for order in [1, 2]:
         if viscosity > 1e-2:
-            file_name = f"{FIG_DIR}/shock_order{order}_viscous.gif"
+            file_name = f"{FIG_DIR}/ex1_shock_order{order}_viscous.gif"
         else:
-            file_name = f"{FIG_DIR}/shock_order{order}_inviscid.gif"
+            file_name = f"{FIG_DIR}/ex1_shock_order{order}_inviscid.gif"
         sim = main_shock_tube(order, num_steps=400, save=True, file_name=file_name.replace(".gif", ".pdf"))
         #animate_shock_tube(sim, interval=10, save=True, file_name=file_name)
 
 
-
-    # First order solution eliminates the advection term in NS equations therefore the flow does not carry the momentum of the gas
-    # Advection term speeds the shock up because it also moves with the flow 
-    # with low viscosity beta is approx 1 and the populations are just mirrorer around the equilibrium, the energy is not dissipated
-    # near the shock you see fresh, concentrated oscillations, and far behind it you see old, spread-out ones
-    # https://claude.ai/share/640dc0ac-170d-4e5e-8bbc-60aa5599c435
-    
-    '''
-
-    Speed of sound: 0.5773 units per time step
-    Expected speed of sound: 0.5774 units per time step
-    Difference: 0.0001 units per time step
-    Speed of sound: 0.5164 units per time step
-    Expected speed of sound: 0.5774 units per time step
-    Difference: 0.0610 units per time step
-
-    '''
 
 
 

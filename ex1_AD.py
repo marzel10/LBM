@@ -4,6 +4,7 @@ import numpy as np
 from LBM_BGK import LBM1D
 
 class AdvectionDiffusion1D(LBM1D):
+    periodic = True  # Set periodic boundary condtions (LBM_BKG default anyway)
     def __init__(self, dt, dr, L, viscosity, rho_0, d_rho, sigma, x_0, u_0):
         super().__init__(dt, dr, L, viscosity)
         self.rho_0 = rho_0
@@ -53,11 +54,12 @@ rho_0 = 1.0
 d_rho = 0.5
 sigma = 1 
 x_0 = 250 
-u_0 = 0.3 
+u_0 = 0.1 
 v = 0.05
 dt = 1 
 dr = 1 
 L = 500
+
 
 
 FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ex1_fig")
@@ -139,8 +141,10 @@ if __name__ == "__main__":
     order = 1
     steps_per_frame = 10
 
-    for order in [1, 2]:
-        sim = main_advection_diffusion(order, num_steps, save=True, file_name=f"{FIG_DIR}/advection_diffusion_order_{order}.pdf")
+    suffix = "" if u_0 <= 0.1 else "_HS"
 
-        animate_advection_diffusion(sim, interval=50, save=True, file_name=f"{FIG_DIR}/advection_diffusion_order_{order}.gif")
+    for order in [1, 2]:
+        sim = main_advection_diffusion(order, num_steps, save=True, file_name=f"{FIG_DIR}/ex1_advection_diffusion_order_{order}{suffix}.pdf")
+
+        #animate_advection_diffusion(sim, interval=50, save=True, file_name=f"{FIG_DIR}/ex1_advection_diffusion_order_{order}.gif")
     
