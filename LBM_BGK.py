@@ -15,8 +15,7 @@ class LBM_BGK(ABC):
 
         self.c_s = dr/dt * np.sqrt(1/3)
         self.beta = (viscosity/(dt*self.c_s**2)+0.5)**(-1)/2
-        tqdm.write(f"Computed relaxation parameter beta: {self.beta}")
-
+        
         self.c_1D = np.array([-dr/dt, 0, dr/dt])
         self.w_1D = np.array([1/6, 2/3, 1/6])
 
@@ -127,8 +126,14 @@ class LBM1D(LBM_BGK):
 
 
 class LBM2D(LBM_BGK):
+
+    def __init__(self, dt, dr, Lx, Ly, viscosity):
+        super().__init__(dt, dr, L=Lx if Lx == Ly else None, viscosity=viscosity)   # square domains keep self.L
+        self.Lx = Lx
+        self.Ly = Ly
+
     def discretize_domain(self):
-        return np.meshgrid(np.arange(0, self.L, self.dr), np.arange(0, self.L, self.dr), indexing='ij')
+        return np.meshgrid(np.arange(0, self.Lx, self.dr), np.arange(0, self.Ly, self.dr), indexing='ij')
 
     def equilibrium_population(self, rho, u, order: int):
         '''
@@ -190,7 +195,7 @@ class LBM2D(LBM_BGK):
 
     def particle_colors(self, p):
         '''Colours for tracer particles starting at positions p (N, 2). Default: by starting height.'''
-        return plt.cm.viridis(p[:, 1] / self.L)
+        return plt.cm.viridis(p[:, 1] / self.Ly)
 
     def decorate_particle_axes(self, ax):
         '''Extra lines/annotations on the particle plot (none by default).'''
@@ -209,7 +214,8 @@ class LBM2D(LBM_BGK):
         from matplotlib.animation import FuncAnimation
 
         rng = np.random.default_rng(seed)
-        p = rng.uniform(0, self.L, size=(n_particles, 2))
+        box = np.array([self.Lx, self.Ly])
+        p = rng.uniform(0, 1, size=(n_particles, 2)) * box
         colors = self.particle_colors(p)
 
         # Advect with the stored LBM velocity (explicit Euler between consecutive history entries,
@@ -218,7 +224,7 @@ class LBM2D(LBM_BGK):
         positions, frames = [p.copy()], [0]
         for k in range(len(steps) - 1):
             dt_hist = (steps[k + 1] - steps[k]) * self.dt
-            p = (p + self.interpolate_periodic(self.history["u"][k], p, self.dr) * dt_hist) % self.L
+            p = (p + self.interpolate_periodic(self.history["u"][k], p, self.dr) * dt_hist) % box
             if (k + 1) % frame_step == 0:
                 positions.append(p.copy())
                 frames.append(k + 1)
@@ -226,7 +232,7 @@ class LBM2D(LBM_BGK):
         fig, ax = plt.subplots(figsize=(6, 6))
         scat = ax.scatter(positions[0][:, 0], positions[0][:, 1], c=colors, s=4)
         self.decorate_particle_axes(ax)
-        ax.set(xlim=(0, self.L), ylim=(0, self.L), xlabel="x", ylabel="y")
+        ax.set(xlim=(0, self.Lx), ylim=(0, self.Ly), xlabel="x", ylabel="y")
         ax.set_aspect("equal")
 
         def update(i):
