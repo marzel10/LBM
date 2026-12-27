@@ -2,6 +2,7 @@ from LBM_BGK import LBM_BGK
 from ex3 import PeriodicShearFlow
 import numpy as np
 
+# Code from exercises/KBC_transform.m translated to python
 class LBM_KBC(LBM_BGK):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
