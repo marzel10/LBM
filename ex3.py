@@ -73,7 +73,7 @@ def vorticity(u, dr=1.0):
     return duy_dx - dux_dy
 
 
-def plot_solution(sim, save=False, file_name="solution.png"):
+def plot_solution(sim, save=False, file_name="solution.pdf"):
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(1, 3, figsize=(18, 5))
@@ -199,7 +199,7 @@ def plot_stability(viscosity, U_0, stable, file_name):
     plt.savefig(file_name, bbox_inches="tight")
     print(f"Stability map saved as {file_name} in {os.getcwd()}")
 
-def plot_vorticity(sim, save=False, file_name="vorticity.png"):
+def plot_vorticity(sim, save=False, file_name="vorticity.pdf"):
     import matplotlib.pyplot as plt
 
     w = vorticity(sim.history["u"][-1], sim.dr)
@@ -258,7 +258,7 @@ if __name__ == "__main__":
             plot_vorticity(sim, save=True, file_name=f"ex3_vorticity_{L}.pdf")
 
         if len(L_refine) == 1:
-            plot_solution(sim, save=True, file_name=f"shear_flow_{L}{postfix}.png")
+            plot_solution(sim, save=True, file_name=f"shear_flow_{L}{postfix}.pdf")
             sim.animate_particles(save=True, file_name=f"shear_flow_particles_{L}{postfix}.gif")
     else: 
         from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -319,7 +319,7 @@ if __name__ == "__main__":
         set_tiks(ax[1], U_0, viscosity)
 
         fig.tight_layout()
-        fig.savefig(f"shear_flow_stability_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.png", dpi=150, bbox_inches='tight')
+        fig.savefig(f"shear_flow_stability_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.pdf", dpi=150, bbox_inches='tight')
         plt.show()
         
 

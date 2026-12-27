@@ -171,7 +171,7 @@ if __name__ == "__main__":
     errors = []
     end_steps = []
     velocity_slices = []
-    if not os.path.exists(f"ex4_resultss{SUFFIX}.npz"):
+    if not os.path.exists(f"ex4_results{SUFFIX}.npz"):
         for h in H:
             sim = PoiseuilleFlow(DT, DR, h, L, Mach=MACH, Reynolds=RE, rho_0=RHO_0)
             print(f"simulation parameters: v={sim.viscosity}, Fx={sim.Fx}, U0={sim.U_0}, beta={sim.beta}")

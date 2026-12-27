@@ -98,7 +98,7 @@ L = 800 * dr
 
 
 
-def plot_results(sim, save=False, file_name="end_state.png"):
+def plot_results(sim, save=False, file_name="end_state.pdf"):
     import matplotlib.pyplot as plt
 
     x = sim.discretize_domain()
@@ -131,7 +131,7 @@ def plot_results(sim, save=False, file_name="end_state.png"):
         plt.show()
     return fig
 
-def plot_density(sim, save=False, file_name="density.png"):
+def plot_density(sim, save=False, file_name="density.pdf"):
     import matplotlib.pyplot as plt
 
     x = sim.discretize_domain()
@@ -155,14 +155,14 @@ def plot_density(sim, save=False, file_name="density.png"):
         plt.show()
     return fig
 
-def main_shock_tube(order: int, num_steps=600, save=False, file_name="end_state.png"):
+def main_shock_tube(order: int, num_steps=600, save=False, file_name="end_state.pdf"):
     sim = ShockTube1D(dt, dr, rho_L, rho_R, L, viscosity)
     sim.simulate(num_steps, order=order, every=1)
 
     v_sound = sim.find_speed_of_sound(num_steps)
     print(f"Speed of sound: {v_sound:.4f} (expected {sim.c_s:.4f} -> relative error {abs(v_sound-sim.c_s)/sim.c_s:.4f})")
 
-    plot_density(sim, save, file_name=file_name.replace(".png", "_density.png"))
+    plot_density(sim, save, file_name=file_name.replace(".pdf", "_density.pdf"))
     plot_results(sim, save, file_name=file_name)
    
     return sim
@@ -209,8 +209,7 @@ if __name__ == "__main__":
             file_name = f"shock_order{order}_viscous.gif"
         else:
             file_name = f"shock_order{order}_inviscid.gif"
-        sim = main_shock_tube(order, num_steps=400, save = True)
-        plot_density(sim, save=True, file_name=file_name.replace(".gif", "_density.png"))
+        sim = main_shock_tube(order, num_steps=400, save=True, file_name=file_name.replace(".gif", ".pdf"))
         #animate_shock_tube(sim, interval=10, save=True, file_name=file_name)
 
 
