@@ -1,7 +1,7 @@
 import numpy as np
 import os 
 from LBM_BGK import LBM1D
-from ex4 import ExactDiffernceForcing
+from ex4 import ExactDifferenceForcing
 
 
 DR = 1
@@ -17,7 +17,7 @@ RHO_V = [0.579015, 0.425742, 0.319730]
 
 L_X = 200 * DR
 
-class MultiphaseFlow(ExactDiffernceForcing, LBM1D):
+class MultiphaseFlow(ExactDifferenceForcing, LBM1D):
     periodic = True
 
     def __init__(self, dt, dr, L, viscosity, a, b, kappa, R, T_r, rho_L, rho_V):

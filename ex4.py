@@ -3,7 +3,7 @@ from abc import abstractmethod
 import numpy as np 
 from LBM_BGK import LBM2D
 import os
-class ExactDiffernceForcing():
+class ExactDifferenceForcing():
     def collision(self, rho, u, f, order=2):
          f_mirror = self.mirror_population(rho, u, f, order=order)
          F = self.body_force_contribution(rho, u, order=order)
@@ -29,7 +29,7 @@ class ExactDiffernceForcing():
 
 
 
-class PoisseuilleFlow(ExactDiffernceForcing, LBM2D):
+class PoiseuilleFlow(ExactDifferenceForcing, LBM2D):
     def __init__(self, dt, dr, H, L, Mach, Reynolds, rho_0):
         self.Reynolds = Reynolds
         self.rho_0 = rho_0
@@ -173,7 +173,7 @@ if __name__ == "__main__":
     velocity_slices = []
     if not os.path.exists(f"ex4_resultss{SUFFIX}.npz"):
         for h in H:
-            sim = PoisseuilleFlow(DT, DR, h, L, Mach=MACH, Reynolds=RE, rho_0=RHO_0)
+            sim = PoiseuilleFlow(DT, DR, h, L, Mach=MACH, Reynolds=RE, rho_0=RHO_0)
             print(f"simulation parameters: v={sim.viscosity}, Fx={sim.Fx}, U0={sim.U_0}, beta={sim.beta}")
             sim.simulate(num_steps=1000000, order=2)
             error = sim.compute_error(shift=SHIFT)
