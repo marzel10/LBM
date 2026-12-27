@@ -53,7 +53,7 @@ rho_0 = 1.0
 d_rho = 0.5
 sigma = 1 
 x_0 = 250 
-u_0 = 0.1 
+u_0 = 0.3 
 v = 0.05
 dt = 1 
 dr = 1 
@@ -95,7 +95,7 @@ def main_advection_diffusion(order: int, num_steps=1000, save=False, file_name="
     sim = AdvectionDiffusion1D(dt, dr, L, v, rho_0, d_rho, sigma, x_0, u_0)
     sim.simulate(num_steps, order=order, every=1)
 
-    plot_results(sim, save, file_name="end_state.png")
+    plot_results(sim, save, file_name=file_name.replace(".gif", ".png"))
     return sim
 
 def animate_advection_diffusion(sim, interval=50, save=False, file_name="advection_diffusion.gif"):
@@ -136,7 +136,7 @@ if __name__ == "__main__":
     steps_per_frame = 10
 
     for order in [1, 2]:
-        sim = main_advection_diffusion(order, num_steps)
+        sim = main_advection_diffusion(order, num_steps, save=True, file_name=f"advection_diffusion_order_{order}.png")
 
         animate_advection_diffusion(sim, interval=50, save=True, file_name=f"advection_diffusion_order_{order}.gif")
     
