@@ -7,6 +7,8 @@ DR = float(1.0)
 RHO_0 = float(1.0)
 TPRIME = float(5.0)
 
+FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ex3_fig")
+
 class PeriodicShearFlow(LBM2D):
     
     periodic = True  # Set periodic boundary conditions (LBM_BGK default anyway)
@@ -187,7 +189,7 @@ def plot_stability(viscosity, U_0, stable, file_name):
     if outputs is None:
         print("Not enough boundary points to fit a line.")
         plt.savefig(file_name, bbox_inches="tight")
-        print(f"Stability map saved as {file_name} in {os.getcwd()}")
+        print(f"Stability map saved as {file_name}")
         return
 
     U_pts, nu_pts, U_fine, nu_fit, a2, b2, c2, to_x, to_y = outputs
@@ -197,7 +199,7 @@ def plot_stability(viscosity, U_0, stable, file_name):
     plt.legend(loc='lower right')   # after the labelled lines exist, otherwise the legend is empty
 
     plt.savefig(file_name, bbox_inches="tight")
-    print(f"Stability map saved as {file_name} in {os.getcwd()}")
+    print(f"Stability map saved as {file_name}")
 
 def plot_vorticity(sim, save=False, file_name="vorticity.pdf"):
     import matplotlib.pyplot as plt
@@ -214,12 +216,13 @@ def plot_vorticity(sim, save=False, file_name="vorticity.pdf"):
 
     if save:
         plt.savefig(file_name, dpi=150, bbox_inches='tight')
-        print(f"Vorticity plot saved as {file_name} in {os.getcwd()}")
+        print(f"Vorticity plot saved as {file_name}")
         plt.close()
     else:
         plt.show()
 
 if __name__ == "__main__":
+    os.makedirs(FIG_DIR, exist_ok=True)
     visualize = False
     L = 96
     KBC = False
@@ -255,17 +258,17 @@ if __name__ == "__main__":
             sim.simulate(num_steps=num_steps, order=2, every=1)
             print(f"L={L}, nu={v:.2e}, Re={U * L / v:.0f}, Ma={U / np.sqrt(1/3):.2f}: simulated {num_steps} steps, "
                   f"kinetic energy: {sim.kinetic_energy_history[-1]/sim.kinetic_energy_history[0]:.4f} times initial KE")
-            plot_vorticity(sim, save=True, file_name=f"ex3_vorticity_{L}.pdf")
+            plot_vorticity(sim, save=True, file_name=f"{FIG_DIR}/ex3_vorticity_{L}.pdf")
 
         if len(L_refine) == 1:
-            plot_solution(sim, save=True, file_name=f"shear_flow_{L}{postfix}.pdf")
-            sim.animate_particles(save=True, file_name=f"shear_flow_particles_{L}{postfix}.gif")
+            plot_solution(sim, save=True, file_name=f"{FIG_DIR}/shear_flow_{L}{postfix}.pdf")
+            sim.animate_particles(save=True, file_name=f"{FIG_DIR}/shear_flow_particles_{L}{postfix}.gif")
     else: 
         from concurrent.futures import ProcessPoolExecutor, as_completed
         from tqdm import tqdm
 
-        if os.path.exists(f"shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy") :
-            KE_history = np.load(f"shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy")
+        if os.path.exists(f"{FIG_DIR}/shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy") :
+            KE_history = np.load(f"{FIG_DIR}/shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy")
 
         else:
 
@@ -285,7 +288,7 @@ if __name__ == "__main__":
 
 
             # save the kinetic energy history to a file for later analysis
-            np.save(f"shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy", KE_history) 
+            np.save(f"{FIG_DIR}/shear_flow_KE_history_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.npy", KE_history) 
 
         import matplotlib.pyplot as plt
 
@@ -295,7 +298,7 @@ if __name__ == "__main__":
         log_ratio = np.where(np.isfinite(ratio), np.log10(ratio), np.nan)    # blown-up runs show blank
         stable = ratio < 1.05    # shape (len(viscosity), len(U_0)); 1 = stable, 0 = unstable   
 
-        plot_stability(viscosity, U_0, stable,f"ex3_stability{postfix}.pdf")
+        plot_stability(viscosity, U_0, stable,f"{FIG_DIR}/ex3_stability{postfix}.pdf")
         
         im = ax[0].imshow(log_ratio, origin='lower', aspect='auto', cmap='viridis')
         fig.colorbar(im, ax=ax[0], label="log10(KE(t'=5) / KE(0))", pad=0.18)   # room for the beta axis
@@ -319,7 +322,7 @@ if __name__ == "__main__":
         set_tiks(ax[1], U_0, viscosity)
 
         fig.tight_layout()
-        fig.savefig(f"shear_flow_stability_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.pdf", dpi=150, bbox_inches='tight')
+        fig.savefig(f"{FIG_DIR}/shear_flow_stability_{viscosity[0]:.3f}_{U_0[0]:.3f}{postfix}.pdf", dpi=150, bbox_inches='tight')
         plt.show()
         
 

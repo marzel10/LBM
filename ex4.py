@@ -167,11 +167,14 @@ MACH = 0.1 # keeping Mach number constant across the simulations ensures acousti
 SHIFT = True # shift the y nodes by 0.5 to place the walls at y=0 and y=H, and the fluid nodes at the cell centres (j + 1/2)
 SUFFIX = "" if SHIFT else "_linear"
 
+FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ex4_fig")
+
 if __name__ == "__main__":
+    os.makedirs(FIG_DIR, exist_ok=True)
     errors = []
     end_steps = []
     velocity_slices = []
-    if not os.path.exists(f"ex4_results{SUFFIX}.npz"):
+    if not os.path.exists(f"{FIG_DIR}/ex4_results{SUFFIX}.npz"):
         for h in H:
             sim = PoiseuilleFlow(DT, DR, h, L, Mach=MACH, Reynolds=RE, rho_0=RHO_0)
             print(f"simulation parameters: v={sim.viscosity}, Fx={sim.Fx}, U0={sim.U_0}, beta={sim.beta}")
@@ -181,12 +184,12 @@ if __name__ == "__main__":
             end_steps.append(sim.end_step)
             # plot_error(sim)
             # plot_density(sim)
-            velocity_slices.append(plot_velocity_slice(sim, filename=f"ex4_profile_{h}{SUFFIX}.pdf", shift=SHIFT))
+            velocity_slices.append(plot_velocity_slice(sim, filename=f"{FIG_DIR}/ex4_profile_{h}{SUFFIX}.pdf", shift=SHIFT))
             #plot_velocity_profile(sim)
             print(f"Grid size: {h}, Error: {error:.6f}")
 
         # save the errors and end_steps to a file for later analysis
-        np.savez(f"ex4_results{SUFFIX}.npz", H=H, errors=errors, end_steps=end_steps)
+        np.savez(f"{FIG_DIR}/ex4_results{SUFFIX}.npz", H=H, errors=errors, end_steps=end_steps)
 
         # Plot the velocity slices for different grid sizes
         import matplotlib.pyplot as plt
@@ -204,9 +207,9 @@ if __name__ == "__main__":
         plt.title('Velocity Profiles for Different Grid Sizes', fontsize=16)
         plt.tick_params(axis='both', labelsize=13)
         plt.legend(fontsize=14)
-        plt.savefig(f"ex4_velocity_profiles{SUFFIX}.pdf", bbox_inches="tight")
+        plt.savefig(f"{FIG_DIR}/ex4_velocity_profiles{SUFFIX}.pdf", bbox_inches="tight")
     else:
-        data = np.load(f"ex4_results{SUFFIX}.npz")
+        data = np.load(f"{FIG_DIR}/ex4_results{SUFFIX}.npz")
         H = data['H']
         errors = data['errors']
         end_steps = data['end_steps']
@@ -222,7 +225,7 @@ if __name__ == "__main__":
     plt.title('Convergence of Error with Grid Size', fontsize=15)
     plt.grid(True, which="both", ls="--")
     plt.legend(fontsize=14)
-    plt.savefig(f"ex4_error{SUFFIX}.pdf", bbox_inches="tight")
+    plt.savefig(f"{FIG_DIR}/ex4_error{SUFFIX}.pdf", bbox_inches="tight")
 
     # Plot convergence of end time step with grid size
     plt.figure(figsize=(8, 6))
@@ -233,4 +236,4 @@ if __name__ == "__main__":
     plt.title('Convergence of End Time Step with Grid Size', fontsize=15)
     plt.grid(True, which="both", ls="--")
     plt.legend()
-    plt.savefig(f"ex4_end_step{SUFFIX}.pdf", bbox_inches="tight")
+    plt.savefig(f"{FIG_DIR}/ex4_end_step{SUFFIX}.pdf", bbox_inches="tight")

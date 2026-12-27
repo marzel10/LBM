@@ -204,7 +204,7 @@ class LBM2D(LBM_BGK):
     def _finish_animation(self, ani, fig, save, file_name, interval):
         if save:
             ani.save(file_name, writer="pillow", fps=1000 // interval)
-            print(f"Animation saved as {file_name} in {os.getcwd()}")
+            print(f"Animation saved as {file_name}")
             plt.close(fig)
         else:
             plt.show()

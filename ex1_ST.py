@@ -97,6 +97,9 @@ rho_R = 1.0
 L = 800 * dr
 
 
+FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ex1_fig")
+
+
 
 def plot_results(sim, save=False, file_name="end_state.pdf"):
     import matplotlib.pyplot as plt
@@ -126,7 +129,7 @@ def plot_results(sim, save=False, file_name="end_state.pdf"):
 
     if save:
         plt.savefig(file_name)
-        print(f"Plot saved as {file_name} in {os.getcwd()}")
+        print(f"Plot saved as {file_name}")
     else:
         plt.show()
     return fig
@@ -150,7 +153,7 @@ def plot_density(sim, save=False, file_name="density.pdf"):
 
     if save:
         plt.savefig(file_name)
-        print(f"Plot saved as {file_name} in {os.getcwd()}")
+        print(f"Plot saved as {file_name}")
     else:
         plt.show()
     return fig
@@ -196,19 +199,19 @@ def animate_shock_tube(sim, interval=10, save=False, file_name="shock.gif"):
 
     if save: 
         anim.save(file_name, writer="pillow", fps=30)
-        cwd = os.getcwd()
-        print(f"Animation saved as {file_name} in {cwd}")
+        print(f"Animation saved as {file_name}")
 
     return anim
 
 
 if __name__ == "__main__":
+    os.makedirs(FIG_DIR, exist_ok=True)
 
     for order in [1, 2]:
         if viscosity > 1e-2:
-            file_name = f"shock_order{order}_viscous.gif"
+            file_name = f"{FIG_DIR}/shock_order{order}_viscous.gif"
         else:
-            file_name = f"shock_order{order}_inviscid.gif"
+            file_name = f"{FIG_DIR}/shock_order{order}_inviscid.gif"
         sim = main_shock_tube(order, num_steps=400, save=True, file_name=file_name.replace(".gif", ".pdf"))
         #animate_shock_tube(sim, interval=10, save=True, file_name=file_name)
 

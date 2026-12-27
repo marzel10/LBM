@@ -17,6 +17,8 @@ RHO_V = [0.579015, 0.425742, 0.319730]
 
 L_X = 200 * DR
 
+FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ex5_fig")
+
 class MultiphaseFlow(ExactDifferenceForcing, LBM1D):
     periodic = True
 
@@ -119,15 +121,15 @@ if __name__ == "__main__":
     plt.ylabel("rho / rho_c", fontsize=15)
     plt.tick_params(axis="both", labelsize=13)
     plt.legend(fontsize=14)
-    os.makedirs("ex5_fig", exist_ok=True)
-    plt.savefig("ex5_fig/ex5_coexistence.pdf", bbox_inches="tight")
+    os.makedirs(FIG_DIR,exist_ok=True)
+    plt.savefig(f"{FIG_DIR}/ex5_coexistence.pdf", bbox_inches="tight")
 
     plt.figure(figsize=(16, 12))
     plt.plot(T_R, errors, 'o-')
     plt.xlabel("T_r", fontsize=15)
     plt.ylabel("relative error", fontsize=15)
     plt.tick_params(axis="both", labelsize=13)
-    plt.savefig("ex5_fig/errors_vs_T_r.pdf", bbox_inches="tight")
+    plt.savefig(f"{FIG_DIR}/errors_vs_T_r.pdf", bbox_inches="tight")
 
     plt.show()
 

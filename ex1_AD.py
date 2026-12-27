@@ -59,6 +59,9 @@ dt = 1
 dr = 1 
 L = 500
 
+
+FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ex1_fig")
+
 def plot_results(sim, save=False, file_name="end_state.pdf"):
     import matplotlib.pyplot as plt
 
@@ -86,7 +89,7 @@ def plot_results(sim, save=False, file_name="end_state.pdf"):
     plt.tight_layout()
     if save:
         plt.savefig(file_name)
-        print(f"Plot saved as {file_name} in {os.getcwd()}")
+        print(f"Plot saved as {file_name}")
     else:
         plt.show()
 
@@ -125,18 +128,19 @@ def animate_advection_diffusion(sim, interval=50, save=False, file_name="advecti
     
     if save:
         ani.save(file_name, writer="pillow", fps=1000 // interval)
-        print(f"Animation saved as {file_name} in {os.getcwd()}")
+        print(f"Animation saved as {file_name}")
 
 
 
 
 if __name__ == "__main__":
+    os.makedirs(FIG_DIR, exist_ok=True)
     num_steps = 100
     order = 1
     steps_per_frame = 10
 
     for order in [1, 2]:
-        sim = main_advection_diffusion(order, num_steps, save=True, file_name=f"advection_diffusion_order_{order}.pdf")
+        sim = main_advection_diffusion(order, num_steps, save=True, file_name=f"{FIG_DIR}/advection_diffusion_order_{order}.pdf")
 
-        animate_advection_diffusion(sim, interval=50, save=True, file_name=f"advection_diffusion_order_{order}.gif")
+        animate_advection_diffusion(sim, interval=50, save=True, file_name=f"{FIG_DIR}/advection_diffusion_order_{order}.gif")
     

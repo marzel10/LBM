@@ -14,6 +14,9 @@ RHO_0 = 1.0
 P_0 = RHO_0 / 3  # ideal gas with cs^2 = 1/3
 
 
+FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ex2_fig")
+
+
 @dataclass(frozen=True)
 class RunConfig:
     L: int = 64
@@ -155,7 +158,7 @@ def plot_solution(sim, t_prime, save=False, file_name="end_state.pdf", show=Fals
     fig.tight_layout()
     if save:
         fig.savefig(file_name)
-        print(f"Plot saved as {file_name} in {os.getcwd()}")
+        print(f"Plot saved as {file_name}")
     else:
         if show:
             plt.show()
@@ -185,6 +188,7 @@ def compute_error(sim, t_prime):
 
 
 if __name__ == "__main__":
+    os.makedirs(FIG_DIR, exist_ok=True)
     
     Lengths = np.array([32, 64, 80, 96, 100, 128])
     U = np.array([0.3, 0.1, 0.01])
@@ -197,11 +201,11 @@ if __name__ == "__main__":
     for j, u in enumerate(U):
         for i, L in enumerate(Lengths):
             cfg_L = replace(cfg, L=int(L), U_0=u)
-            sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state.pdf", show=plot_show)
+            sim = main_taylor_green_vortex(cfg_L, save=False, file_name=f"{FIG_DIR}/end_state.pdf", show=plot_show)
             errors[j][i] = compute_error(sim, cfg_L.t_target)
             if L == 64 and animate:
-                sim.animate_particles(save=True, file_name="particles.gif")
-                sim.animate_flow_fields(save=True, file_name="taylor_green_vortex.gif")
+                sim.animate_particles(save=True, file_name=f"{FIG_DIR}/particles.gif")
+                sim.animate_flow_fields(save=True, file_name=f"{FIG_DIR}/taylor_green_vortex.gif")
 
     x = np.log(sim.dr/Lengths)
     y = np.log(errors[:-1, :, 0])
@@ -211,18 +215,18 @@ if __name__ == "__main__":
     for i, L in enumerate(Lengths):
         viscosity = 0.064
         cfg_L = replace(cfg, L=int(L), viscosity=viscosity, U_0=None)
-        sim = main_taylor_green_vortex(cfg_L, save=False, file_name="end_state_v.pdf", show=plot_show)
+        sim = main_taylor_green_vortex(cfg_L, save=False, file_name=f"{FIG_DIR}/end_state_v.pdf", show=plot_show)
         errors[-1][i] = compute_error(sim, cfg_L.t_target)
         if L == 64 and animate:
-            sim.animate_particles(save=True, file_name="particles_v.gif")
-            sim.animate_flow_fields(save=True, file_name="taylor_green_vortex_v.gif")
+            sim.animate_particles(save=True, file_name=f"{FIG_DIR}/particles_v.gif")
+            sim.animate_flow_fields(save=True, file_name=f"{FIG_DIR}/taylor_green_vortex_v.gif")
 
     y_v = np.log(errors[-1,:, 0])
 
     slope_y_v = np.polyfit(x, y_v, 1)[0]
 
     # save the errors for later analysis
-    np.save("taylor_green_vortex_errors.npy", errors)
+    np.save(f"{FIG_DIR}/taylor_green_vortex_errors.npy", errors)
 
     plt.figure()
     for i, u in enumerate(U):
@@ -232,25 +236,10 @@ if __name__ == "__main__":
     plt.ylabel("log(error)")
     plt.title("Convergence of LBM for Taylor-Green Vortex")
     plt.legend()
-    plt.savefig("convergence_TG.pdf")
+    plt.savefig(f"{FIG_DIR}/convergence_TG.pdf")
     plt.show()
 
 
 
-# For increasing viscosity:
-# Ma stays constant so error due to the compressibility stays consstant
-# with increasing L disretization error should decrease 
-# relaxation term decrease 
-
-# For constant viscosity: 
-# velocity drops as L increase so compressibility error term decreases and disretization error decreases as well.
-
-
-'''
-Relaxation constant can be intepreted as the mean free path: how far the population will travel bfore it relaxes to equilibrium. 
-Therefore simulating flows with high beta (or low viscosity) willl create rarefied condtions (high Knudsen number) and the LBM will not be valid anymore. 
-IT IS NOT CLEAR FOR ME WHY LBM IS VALID ONLY FOR LOW KNUDSEN NUMBER.
-Relaxation is how BKG model approximates the collision term in the Boltzmann equation.
-''' 
 
 
