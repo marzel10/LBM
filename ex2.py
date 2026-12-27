@@ -58,7 +58,7 @@ class TaylorGreenVortex2D(LBM2D):
         elif viscosity is None:
             viscosity = u_0 * L / Reynolds
             print(f"Derived viscosity from U_0 and Reynolds: {viscosity}")
-        super().__init__(dt, dr, L, viscosity)
+        super().__init__(dt, dr, L, L, viscosity)
         self.L_box = L
         self.rho_0 = rho_0
         self.u_0 = u_0
@@ -205,6 +205,7 @@ if __name__ == "__main__":
 
     x = np.log(sim.dr/Lengths)
     y = np.log(errors[:-1, :, 0])
+    slopes = np.polyfit(x, y.T, 1)[0]  # slope for each U_0
 
     # Set viscosity constant and let U_0 vary 
     for i, L in enumerate(Lengths):
@@ -220,9 +221,12 @@ if __name__ == "__main__":
 
     slope_y_v = np.polyfit(x, y_v, 1)[0]
 
+    # save the errors for later analysis
+    np.save("taylor_green_vortex_errors.npy", errors)
+
     plt.figure()
     for i, u in enumerate(U):
-        plt.plot(x, y[i], "o-", label=f"U_0 = {U[i]} constant")
+        plt.plot(x, y[i], "o-", label=f"U_0 = {U[i]} constant (slope: {slopes[i]:.2f})")
     plt.plot(x, y_v, "x-", label=f"Viscosity constant (slope: {slope_y_v:.2f})")
     plt.xlabel("log(dr/L)")
     plt.ylabel("log(error)")
